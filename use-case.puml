@@ -1,0 +1,123 @@
+@startuml use-case
+' Диаграмма вариантов использования FormCheck (ЛР №1)
+' Номер UC совпадает с номером FR: UC-04 [FR-04] и т.д.
+
+left to right direction
+skinparam shadowing false
+skinparam dpi 150
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam ArrowColor #4A5568
+skinparam actorStyle awesome
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #2D3748
+}
+skinparam usecase {
+  BackgroundColor #F7FAFC
+  BorderColor #4A5568
+}
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #2D3748
+  FontStyle bold
+}
+skinparam package {
+  BackgroundColor #EDF2F7
+  BorderColor #A0AEC0
+  FontColor #2D3748
+}
+skinparam note {
+  BackgroundColor #FFFBEA
+  BorderColor #D69E2E
+}
+
+' ---------- Акторы ----------
+actor "Разметчик данных" as Labeler
+actor "Администратор" as Admin
+actor "Тренер" as Coach
+actor "//Пользователь//" as User
+actor "Спортсмен" as Athlete
+actor "Яндекс ID\n<<внешняя система>>" as YandexID
+
+' Абстрактный актор «Пользователь» обобщает все роли
+User <|-- Labeler
+User <|-- Admin
+User <|-- Coach
+User <|-- Athlete
+
+' ---------- Система ----------
+rectangle "FormCheck - оценка техники упражнений" {
+
+  package "Обучение модели" {
+    usecase "UC-15 [FR-15]\nРазметить повторение" as UC15
+    usecase "UC-16 [FR-16]\nУправлять версиями модели" as UC16
+  }
+
+  package "Работа тренера" {
+    usecase "UC-14 [FR-14]\nПрокомментировать\nповторение" as UC14
+    usecase "UC-13 [FR-13]\nПросмотреть отчёты\nспортсменов" as UC13
+  }
+
+  package "Анализ техники" {
+    usecase "UC-09 [FR-09]\nПросмотреть отчёт" as UC09
+    usecase "UC-11 [FR-11]\nПросмотреть историю" as UC11
+    usecase "UC-04 [FR-04]\nПроанализировать подход\n(загрузить видео)" as UC04
+    usecase "UC-19 [FR-19]\nОценить технику\nв реальном времени" as UC19
+    usecase "UC-10 [FR-10]\nСравнить с эталоном" as UC10
+    usecase "UC-05 [FR-05]\nВыбрать упражнение" as UC05
+    usecase "UC-08 [FR-08]\nОценить повторения" as UC08
+    usecase "UC-06 [FR-06]\nОпределить ключевые точки" as UC06
+    usecase "UC-07 [FR-07]\nРазбить подход на повторения" as UC07
+  }
+
+  package "Данные и доступ" {
+    usecase "UC-12 [FR-12]\nОткрыть доступ тренеру" as UC12
+    usecase "UC-18 [FR-18]\nУправлять согласием\nна обучение модели" as UC18
+    usecase "UC-17 [FR-17]\nУдалить свои данные" as UC17
+  }
+
+  package "Учётная запись" {
+    usecase "UC-01 [FR-01]\nЗарегистрироваться" as UC01
+    usecase "UC-02 [FR-02]\nВойти по e-mail и паролю" as UC02
+    usecase "UC-03 [FR-03]\nВойти через Яндекс ID" as UC03
+  }
+}
+
+' ---------- Ассоциации ----------
+Labeler --> UC15
+Admin --> UC16
+
+User ---> UC01
+User ---> UC02
+User ---> UC03
+
+Coach --> UC14
+Coach --> UC13
+
+Athlete --> UC09
+Athlete --> UC11
+Athlete --> UC04
+Athlete --> UC19
+Athlete --> UC12
+Athlete --> UC18
+Athlete --> UC17
+
+UC03 --> YandexID
+
+' ---------- include / extend ----------
+UC04 ..> UC05 : <<include>>
+UC04 ..> UC08 : <<include>>
+UC19 ..> UC08 : <<include>>
+UC08 ..> UC06 : <<include>>
+UC08 ..> UC07 : <<include>>
+UC10 ..> UC08 : <<extend>>
+UC13 .[norank].> UC09 : <<include>>
+UC14 .[norank].> UC13 : <<extend>>
+
+note left of User
+  Абстрактный актор:
+  общие UC всех ролей
+end note
+
+@enduml
