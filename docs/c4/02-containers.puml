@@ -1,0 +1,50 @@
+@startuml 02-containers
+' ЛР №2. C4-L2: диаграмма контейнеров FormCheck
+!include <C4/C4_Container>
+HIDE_STEREOTYPE()
+LAYOUT_TOP_DOWN()
+skinparam dpi 120
+
+title Диаграмма контейнеров FormCheck
+
+Person(athlete, "Спортсмен", "Загружает видео и смотрит отчёты", $type="Person")
+Person(coach, "Тренер", "Смотрит отчёты спортсменов", $type="Person")
+Person(labeler, "Разметчик данных", "Размечает повторения", $type="Person")
+Person(admin, "Администратор", "Управляет версиями модели", $type="Person")
+
+System_Boundary(fc, "FormCheck") {
+  Container(spa, "Веб-приложение", "Container: SPA, React 19 + TypeScript + Vite", "Интерфейс для всех ролей. Проверяет файл перед загрузкой, рисует скелет поверх видео")
+  Container(api, "API-сервер", "Container: API, Python 3.12 / FastAPI", "Авторизация и проверка прав, анализы и отчёты, доступ тренера, разметка, версии модели")
+  ContainerQueue(broker, "Брокер сообщений", "Container: Message Broker, RabbitMQ 4", "Очередь задач на анализ видео")
+  Container(worker, "Воркер анализа", "Container: Worker, Python 3.12 + Celery 5, MediaPipe, PyTorch", "Находит ключевые точки, делит подход на повторения и оценивает их. Обрабатывает до 2 видео одновременно")
+  Container(cleaner, "Задача очистки", "Container: Scheduled Job, Python 3.12 + cron", "Раз в час удаляет данные по сроку хранения и по запросам пользователей")
+  ContainerDb(db, "База данных", "Container: Database, PostgreSQL 17", "Пользователи, согласия, упражнения, анализы, повторения, разметка, версии моделей")
+  ContainerDb(storage, "Объектное хранилище", "Container: Object Storage, SeaweedFS (S3 API)", "Видео подходов и эталонов, файлы моделей")
+}
+
+System_Ext(yandex, "Яндекс ID", "Сервис авторизации по протоколу OAuth 2.0", $type="External System")
+
+Rel(athlete, spa, "Загружает видео, смотрит отчёты", "HTTPS")
+Rel(coach, spa, "Смотрит отчёты спортсменов", "HTTPS")
+Rel(labeler, spa, "Размечает повторения", "HTTPS")
+Rel(admin, spa, "Управляет версиями модели", "HTTPS")
+
+Rel_D(spa, api, "Вызывает API, опрашивает статус анализа", "HTTPS, REST/JSON")
+Rel(spa, storage, "Загружает и воспроизводит видео по подписанным ссылкам", "HTTPS, S3 API")
+
+Rel_D(api, storage, "Проверяет загруженные видео, сохраняет файлы моделей", "S3 API")
+Rel_D(api, broker, "Публикует задачу на анализ", "AMQP")
+Rel_D(api, db, "Читает и записывает данные", "SQL")
+Rel_L(api, yandex, "Обменивает код на токен, получает e-mail и имя", "HTTPS, OAuth 2.0")
+
+Rel_D(broker, worker, "Доставляет задачу", "AMQP")
+Rel_U(worker, storage, "Скачивает видео и файлы моделей", "S3 API")
+Rel_U(worker, db, "Читает настройки упражнения, записывает результаты", "SQL")
+
+Rel_U(cleaner, db, "Удаляет устаревшие записи", "SQL")
+Rel_U(cleaner, storage, "Удаляет видео", "S3 API")
+
+Lay_R(storage, broker)
+Lay_R(broker, db)
+Lay_R(worker, cleaner)
+@enduml

@@ -1,0 +1,59 @@
+@startuml 04-components-worker
+' ЛР №2. C4-L3: компоненты контейнера «Воркер анализа»
+!include <C4/C4_Component>
+HIDE_STEREOTYPE()
+LAYOUT_TOP_DOWN()
+skinparam dpi 120
+
+title Диаграмма компонентов: воркер анализа
+
+ContainerQueue(broker, "Брокер сообщений", "Container: Message Broker, RabbitMQ 4", "Очередь задач на анализ")
+
+Container_Boundary(wb, "Воркер анализа") {
+  Component(consumer, "AnalysisTaskConsumer", "Component: Celery task", "Получает задачу из очереди, подтверждает её только после записи результата, при сбое повторяет до 3 раз")
+  Component(pipeline, "AnalysisPipeline", "Component: Python 3.12", "Выполняет шаги анализа по порядку и обновляет статус анализа")
+
+  Component(pose, "PoseEstimator", "Component: MediaPipe Pose, OpenCV", "Читает кадры и находит 33 ключевые точки на каждом кадре")
+  Component(prep, "KeypointPreprocessor", "Component: NumPy, SciPy", "Сглаживает точки, центрирует скелет по тазу, масштабирует по длине торса")
+  Component(segmenter, "RepetitionSegmenter", "Component: NumPy, SciPy", "Делит подход на повторения по углу в суставе")
+  Component(registry, "ExerciseRegistry", "Component: Python 3.12, JSON-конфигурации", "Загружает конфигурацию упражнения и вызывает оценщики, которые в ней указаны")
+
+  Boundary(plugins, "Плагины оценки") {
+    Component(ml, "MlClassifier", "Component: PyTorch (CPU)", "Определяет тип ошибки моделью активной версии")
+    Component(dtw, "DtwEvaluator", "Component: dtaidistance", "Сравнивает повторения с эталоном, оценка от 0 до 100")
+    Component(rules, "RuleEvaluator", "Component: Python 3.12", "Проверяет углы суставов по порогам из конфигурации")
+  }
+
+  Component(sclient, "StorageClient", "Component: boto3", "Скачивает видео и файлы моделей")
+  Component(repo, "Repositories", "Component: SQLAlchemy 2.0", "Читают конфигурации, эталоны и номер активной модели, записывают точки, повторения, оценки и статус")
+}
+
+ContainerDb(storage, "Объектное хранилище", "Container: Object Storage, SeaweedFS (S3 API)", "")
+ContainerDb(db, "База данных", "Container: Database, PostgreSQL 17", "")
+
+Rel_D(broker, consumer, "Доставляет задачу на анализ", "AMQP")
+Rel_D(consumer, pipeline, "Запускает анализ", "вызов метода")
+
+Rel_D(pipeline, pose, "Находит ключевые точки", "вызов метода")
+Rel_D(pipeline, prep, "Нормализует точки", "вызов метода")
+Rel_D(pipeline, segmenter, "Делит на повторения", "вызов метода")
+Rel_D(pipeline, registry, "Передаёт повторения на оценку", "вызов метода")
+Rel_D(pipeline, sclient, "Скачивает видео", "вызов метода")
+Rel_D(pipeline, repo, "Сохраняет результаты и статус", "вызов метода")
+
+Rel_D(registry, rules, "Вызывает плагин", "вызов метода")
+Rel_D(registry, dtw, "Вызывает плагин", "вызов метода")
+Rel_D(registry, ml, "Вызывает плагин", "вызов метода")
+Rel_D(registry, repo, "Читает конфигурацию и эталон", "вызов метода")
+Rel_L(ml, sclient, "Загружает файл модели", "вызов метода")
+
+Rel_D(sclient, storage, "Скачивает файлы", "S3 API")
+Rel_D(repo, db, "Запросы", "SQL")
+
+Lay_R(pose, prep)
+Lay_R(prep, segmenter)
+Lay_R(segmenter, registry)
+Lay_R(ml, dtw)
+Lay_R(dtw, rules)
+Lay_R(storage, db)
+@enduml

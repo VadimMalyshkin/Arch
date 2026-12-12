@@ -1,0 +1,24 @@
+@startuml 01-context
+' ЛР №2. C4-L1: диаграмма системного контекста FormCheck
+!include <C4/C4_Context>
+HIDE_STEREOTYPE()
+LAYOUT_TOP_DOWN()
+skinparam dpi 120
+
+title Диаграмма системного контекста FormCheck
+
+Person(athlete, "Спортсмен", "Снимает подходы на смартфон, получает оценку техники и следит за прогрессом", $type="Person")
+Person(coach, "Тренер", "Удалённо проверяет технику своих спортсменов", $type="Person")
+Person(labeler, "Разметчик данных", "Размечает повторения для обучения модели", $type="Person")
+Person(admin, "Администратор", "Сопровождает систему и выпускает новые версии модели", $type="Person")
+
+System(formcheck, "FormCheck", "Оценивает технику силовых упражнений по видео: находит ключевые точки тела, делит подход на повторения и находит ошибки", $type="System")
+
+System_Ext(yandex, "Яндекс ID", "Сервис авторизации по протоколу OAuth 2.0", $type="External System")
+
+Rel_D(athlete, formcheck, "Загружает видео, смотрит отчёты и историю", "HTTPS")
+Rel_D(coach, formcheck, "Смотрит отчёты спортсменов, оставляет комментарии", "HTTPS")
+Rel_D(labeler, formcheck, "Размечает повторения", "HTTPS")
+Rel_D(admin, formcheck, "Загружает и откатывает версии модели", "HTTPS")
+Rel_D(formcheck, yandex, "Проверяет вход пользователя, получает e-mail и имя", "HTTPS, OAuth 2.0")
+@enduml
