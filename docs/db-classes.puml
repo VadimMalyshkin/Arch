@@ -1,0 +1,135 @@
+@startuml db-classes
+' ЛР №3. Модель базы данных FormCheck (PostgreSQL 17), нотация Crow's Foot
+' Сгенерировано из того же описания, что и Mermaid-диаграмма в LAB_3_REPORT.md
+skinparam dpi 120
+hide circle
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
+title Модель базы данных FormCheck
+
+entity "users" as users {
+  * id : uuid <<PK>>
+  --
+  * email : varchar(254) <<UK>>
+    password_hash : varchar(255)
+    yandex_id : varchar(64) <<UK>>
+  * role : varchar(16)
+  * pd_consent_at : timestamptz
+  * training_consent : boolean
+  * created_at : timestamptz
+}
+entity "coach_access" as coach_access {
+  * athlete_id : uuid <<PK, FK>>
+  * coach_id : uuid <<PK, FK>>
+  --
+  * granted_at : timestamptz
+}
+entity "exercises" as exercises {
+  * id : smallint <<PK>>
+  --
+  * code : varchar(32) <<UK>>
+  * name : varchar(64)
+  * config : jsonb
+  * is_active : boolean
+}
+entity "error_types" as error_types {
+  * id : integer <<PK>>
+  --
+  * exercise_id : smallint <<FK>>
+  * code : varchar(32)
+  * name : varchar(100)
+  * recommendation : text
+  ..
+  UK (exercise_id, code)
+}
+entity "reference_repetitions" as reference_repetitions {
+  * id : integer <<PK>>
+  --
+  * user_id : uuid <<FK>>
+  * exercise_id : smallint <<FK>>
+  * video_key : varchar(512) <<UK>>
+    keypoints : bytea
+  * created_at : timestamptz
+  ..
+  UK (user_id, exercise_id)
+}
+entity "model_versions" as model_versions {
+  * id : integer <<PK>>
+  --
+  * version : varchar(32) <<UK>>
+  * file_key : varchar(512) <<UK>>
+    macro_f1 : numeric(4,3)
+  * is_active : boolean
+  * uploaded_by : uuid <<FK>>
+  * uploaded_at : timestamptz
+}
+entity "analyses" as analyses {
+  * id : uuid <<PK>>
+  --
+  * user_id : uuid <<FK>>
+  * exercise_id : smallint <<FK>>
+    model_version_id : integer <<FK>>
+  * video_key : varchar(512) <<UK>>
+  * video_duration_s : numeric(5,2)
+  * status : varchar(16)
+  * compare_with_reference : boolean
+    keypoints : bytea
+  * created_at : timestamptz
+    finished_at : timestamptz
+}
+entity "repetitions" as repetitions {
+  * id : bigint <<PK>>
+  --
+  * analysis_id : uuid <<FK>>
+  * number : smallint
+  * start_frame : integer
+  * end_frame : integer
+    error_type_id : integer <<FK>>
+    problem_joint : varchar(32)
+    similarity : smallint
+  ..
+  UK (analysis_id, number)
+}
+entity "comments" as comments {
+  * id : bigint <<PK>>
+  --
+  * repetition_id : bigint <<FK>>
+  * coach_id : uuid <<FK>>
+  * text : varchar(500)
+  * created_at : timestamptz
+}
+entity "labels" as labels {
+  * id : bigint <<PK>>
+  --
+  * repetition_id : bigint <<FK>>
+  * labeler_id : uuid <<FK>>
+    error_type_id : integer <<FK>>
+  * created_at : timestamptz
+  ..
+  UK (repetition_id, labeler_id)
+}
+
+users ||--o{ analyses : загружает
+exercises ||--o{ analyses : упражнение
+model_versions |o--o{ analyses : оценён моделью
+exercises ||--|{ error_types : каталог ошибок
+analyses ||--o{ repetitions : делится на
+error_types |o--o{ repetitions : ошибка
+users ||--o{ reference_repetitions : эталон
+exercises ||--o{ reference_repetitions : упражнение эталона
+users ||--o{ coach_access : спортсмен открывает
+users ||--o{ coach_access : тренер получает
+repetitions ||--o{ comments : комментарий
+users ||--o{ comments : пишет тренер
+repetitions ||--o{ labels : метка
+users ||--o{ labels : ставит разметчик
+error_types |o--o{ labels : тип ошибки
+users ||--o{ model_versions : загружает админ
+
+legend right
+  * - обязательное поле (NOT NULL)
+  PK - первичный ключ, FK - внешний ключ
+  UK - уникальное значение
+endlegend
+@enduml

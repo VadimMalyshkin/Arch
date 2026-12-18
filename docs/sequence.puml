@@ -1,0 +1,88 @@
+@startuml sequence
+' ЛР №3. Диаграмма последовательности UC-04 [FR-04] Проанализировать подход (запуск анализа)
+skinparam dpi 120
+skinparam responseMessageBelowArrow true
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 260
+autonumber
+
+title UC-04 [FR-04] Проанализировать подход: запуск анализа
+
+actor "Спортсмен" as user
+participant "Веб-приложение\n[Container: SPA]" as spa
+box "API-сервер [Container: API, Python 3.12 / FastAPI]" #FFF3E0
+  participant "API Routers\n[Component]" as routers
+  participant "AccessPolicy\n[Component]" as policy
+  participant "AnalysisService\n[Component]" as service
+  participant "Domain Model\n[Component]" as domain
+  participant "StorageClient\n[Component]" as storage
+  participant "Repositories\n[Component]" as repos
+  participant "TaskPublisher\n[Component]" as publisher
+end box
+database "Объектное хранилище\n[SeaweedFS]" as s3
+database "База данных\n[PostgreSQL 17]" as db
+queue "Брокер сообщений\n[RabbitMQ 4]" as mq
+
+user -> spa : нажимает «Анализировать»
+spa -> routers ++ : POST /api/analyses\nAuthorization: Bearer <JWT>\n{exercise_id, video_key, duration_s, width_px, height_px}
+routers -> routers : get_current_user_id(token): user_id
+routers -> policy ++ : ensure_video_owner(user_id, video_key)
+
+alt video_key не из папки videos/{user_id}/
+  policy --> routers -- : raise AccessDenied
+  routers --> spa : 403 {error: "access_denied"}
+  spa --> user : «Это видео загружено другим пользователем»
+else видео принадлежит пользователю
+  policy --> routers -- : None
+  routers -> service ++ : start_analysis(StartAnalysisCommand(user_id, exercise_id, video_key, duration_s, width_px, height_px))
+
+  service -> repos ++ : get_active(exercise_id)
+  repos -> db ++ : SELECT * FROM exercises WHERE id = :exercise_id
+  db --> repos -- : строка упражнения
+  repos --> service -- : Exercise
+
+  service -> storage ++ : stat(video_key)
+  storage -> s3 ++ : HEAD /videos/{video_key}
+  s3 --> storage -- : 200, Content-Length, Content-Type
+  storage --> service -- : StoredObject(size_bytes, content_type)
+
+  service -> domain ++ : find_video_problems(VideoInfo(content_type, size_bytes, duration_s, width_px, height_px))
+  domain --> service -- : problems: list[str]
+
+  alt problems не пустой (формат, размер, длительность или качество не подходят)
+    service --> routers : raise InvalidVideo(details=problems)
+    routers --> spa : 422 {error: "invalid_video", details: problems}
+    spa --> user : показывает причины и просит выбрать другой файл (поток 5а)
+  else видео подходит
+    service -> repos ++ : exists(user_id, exercise_id)
+    repos -> db ++ : SELECT id FROM reference_repetitions\nWHERE user_id = :user_id AND exercise_id = :exercise_id
+    db --> repos -- : строка или пусто
+    repos --> service -- : compare_with_reference: bool
+
+    service -> domain ++ : Analysis.queued(user_id, exercise_id, video_key, duration_s, compare_with_reference)
+    domain --> service -- : Analysis(status = queued)
+
+    service -> repos ++ : save(analysis)
+    repos -> db ++ : INSERT INTO analyses (...) VALUES (...); COMMIT
+    db --> repos -- : OK
+    repos --> service -- : None
+
+    service -> publisher ++ : publish_analysis(analysis.id)
+    publisher -> mq ++ : send_task("formcheck.worker.analyze_video", args=[analysis_id], queue="analysis")
+    mq --> publisher -- : подтверждение публикации
+    publisher --> service -- : None
+
+    service --> routers : Analysis
+    routers --> spa : 202 Accepted {analysis_id, status: "queued", compare_with_reference}
+    spa --> user : показывает статус «В очереди» (поток 6)
+  end
+  deactivate service
+end
+deactivate routers
+
+note over service, repos
+  Если упражнения нет или оно выключено (get_active вернул None) либо файла нет в хранилище (stat вернул None),
+  AnalysisService выбрасывает NotFound, и клиент получает 404. Если брокер недоступен, анализ сохраняется
+  со статусом failed, а клиент получает 503.
+end note
+@enduml

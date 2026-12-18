@@ -1,0 +1,70 @@
+@startuml lab3-components-api
+' ЛР №3. Компоненты API-сервера из ЛР №2, выделен срез UC-04
+!include <C4/C4_Component>
+HIDE_STEREOTYPE()
+LAYOUT_TOP_DOWN()
+skinparam dpi 120
+AddElementTag("slice", $bgColor="#F2A541", $fontColor="#1A1A1A", $borderColor="#B8650A", $borderThickness="3", $legendText="код показан в ЛР №3")
+
+title Диаграмма компонентов: API-сервер (выделены компоненты среза UC-04)
+
+Container(spa, "Веб-приложение", "Container: SPA, React 19 + TypeScript + Vite", "Интерфейс пользователя")
+
+Container_Boundary(apib, "API-сервер") {
+  Component(routers, "API Routers", "Component: FastAPI Router", "Принимают HTTP-запросы, проверяют JWT и валидируют данные, вызывают нужный сервис", $tags="slice")
+  Component(policy, "AccessPolicy", "Component: Python 3.12", "Решает, можно ли пользователю выполнить действие: свой отчёт, тренер с открытым доступом, разметчик только для видео с согласием", $tags="slice")
+
+  Component(auth, "AuthService", "Component: Python 3.12, Argon2id", "Регистрация, вход по паролю и через Яндекс ID, выдача JWT")
+  Component(privacy, "PrivacyService", "Component: Python 3.12", "Доступ тренера, удаление данных, согласие на обучение")
+  Component(coachsvc, "CoachService", "Component: Python 3.12", "Отчёты спортсменов для тренера, комментарии")
+  Component(training, "TrainingService", "Component: Python 3.12", "Разметка повторений, версии модели")
+  Component(analysis, "AnalysisService", "Component: Python 3.12", "Запуск анализа, отчёты, эталоны, история", $tags="slice")
+
+  Component(domain, "Domain Model", "Component: Python 3.12, dataclasses", "Сущность Analysis и правила проверки видео", $tags="slice")
+  Component(yclient, "YandexIdClient", "Component: httpx", "Обмен кода авторизации на токен, профиль пользователя")
+  Component(repos, "Repositories", "Component: SQLAlchemy 2.0", "Чтение и запись данных", $tags="slice")
+  Component(sclient, "StorageClient", "Component: boto3", "Подписанные ссылки, проверка и сохранение файлов", $tags="slice")
+  Component(publisher, "TaskPublisher", "Component: Celery client", "Публикация задач на анализ", $tags="slice")
+}
+
+ContainerDb(db, "База данных", "Container: Database, PostgreSQL 17", "")
+ContainerDb(storage, "Объектное хранилище", "Container: Object Storage, SeaweedFS (S3 API)", "")
+ContainerQueue(broker, "Брокер сообщений", "Container: Message Broker, RabbitMQ 4", "")
+System_Ext(yandex, "Яндекс ID", "Сервис авторизации", $type="External System")
+
+Rel_D(spa, routers, "Запросы", "HTTPS, REST/JSON")
+
+Rel_L(routers, policy, "Проверяет права", "вызов метода")
+Rel_D(routers, auth, "Вызывает", "вызов метода")
+Rel_D(routers, privacy, "Вызывает", "вызов метода")
+Rel_D(routers, coachsvc, "Вызывает", "вызов метода")
+Rel_D(routers, training, "Вызывает", "вызов метода")
+Rel_D(routers, analysis, "Вызывает", "вызов метода")
+
+Rel_D(policy, repos, "Читает владельцев, доступы и согласия", "вызов метода")
+
+Rel_D(auth, yclient, "Вход через Яндекс ID", "вызов метода")
+Rel_D(auth, repos, "Читает и пишет", "вызов метода")
+Rel_D(privacy, repos, "Читает и пишет", "вызов метода")
+Rel_D(coachsvc, repos, "Читает и пишет", "вызов метода")
+Rel_D(training, repos, "Читает и пишет", "вызов метода")
+Rel_D(analysis, repos, "Читает и пишет", "вызов метода")
+Rel_D(training, sclient, "Сохраняет файлы моделей", "вызов метода")
+Rel_D(analysis, sclient, "Ссылки на видео", "вызов метода")
+Rel_D(analysis, domain, "Создаёт анализ, проверяет видео", "вызов метода")
+Rel_D(analysis, publisher, "Ставит анализ в очередь", "вызов метода")
+
+Rel_D(yclient, yandex, "Код, токен, профиль", "HTTPS, OAuth 2.0")
+Rel_D(repos, db, "Запросы", "SQL")
+Rel_D(sclient, storage, "Файлы", "S3 API")
+Rel_D(publisher, broker, "Публикует задачу", "AMQP")
+
+Lay_R(auth, privacy)
+Lay_R(privacy, coachsvc)
+Lay_R(coachsvc, training)
+Lay_R(training, analysis)
+Lay_R(yclient, repos)
+Lay_R(repos, sclient)
+Lay_R(sclient, domain)
+Lay_R(domain, publisher)
+@enduml
